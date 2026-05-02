@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Constitucional</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.7.1/dist/chart.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+        .container-main { max-width: 1400px; }
+        .card { background-color: #ffffff; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); padding: 1.5rem; }
+        .chart-container { min-height: 400px; height: 400px; }
+        nav { background-color: #2a3a4c; color: white; } 
+        .nav-link { padding: 0.75rem 1.25rem; display: block; font-weight: 600; transition: background-color 0.2s; }
+        .nav-active { background-color: #4a5568; border-radius: 0.375rem; }
+        .nav-link:hover { background-color: #4a5568; border-radius: 0.375rem; }
+        /* Estilo para ajustar la leyenda del Pie Chart */
+        .chart-legend-container { max-height: 300px; overflow-y: auto; padding-right: 15px; }
+    </style>
+</head>
+<body>
+
+    <nav class="p-4">
+        <div class="container-main mx-auto flex justify-between items-center">
+            <a href="index.php" class="text-xl font-bold">Juzgado Civil Montería - Constitucional</a>
+            <div class="flex space-x-2">
+                <button onclick="clearDashboard()" class="nav-link bg-yellow-500 hover:bg-yellow-600 text-gray-900">Limpiar</button>
+                <span class="nav-link nav-active cursor-default text-white">Dashboard Constitucional</span>
+            </div>
+            <a href="dashboard_juzgado.html" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2 px-4 rounded-md transition duration-150">
+                Ir a Dashboard Civil
+            </a>
+        </div>
+    </nav>
+
+    <div class="container-main mx-auto mt-8 p-4">
+
+        <h1 class="text-3xl font-bold text-gray-800 mb-6 border-b-2 border-blue-600 pb-2">
+            Dashboard de Actuaciones Constitucionales
+        </h1>
+
+        <div class="card mb-8">
+            <h2 class="text-xl font-semibold text-gray-700 mb-4">Filtros de Búsqueda</h2>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+                
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Fecha Inicial (Admisión):</label>
+                    <input type="date" id="startDate" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Fecha Final (Admisión):</label>
+                    <input type="date" id="endDate" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
+                </div>
+
+                <div>
+                    <label for="tipoDemanda" class="block text-sm font-medium text-gray-700 mb-1">Tipo Demanda:</label>
+                    <select id="tipoDemanda" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
+                        <option value="ALL" selected>TODAS (Radicador)</option>
+                        <option value="TUTELA">TUTELAS (Radicador)</option>
+                        <option value="CIVIL">CIVIL (Radicador)</option>
+                        <option value="IMPUGNACION">IMPUGNACIONES (Radicador)</option>
+                        <option value="INCIDENTE">INCIDENTES (Tabla Específica)</option> 
+                    </select>
+                </div>
+                
+                <button onclick="generateDashboard()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2 px-4 rounded-lg shadow-md transition duration-150 h-[42px] mt-4 md:mt-0">
+                    Generar Dashboard
+                </button>
+            </div>
+        </div>
+
+        <div id="messageBox" class="p-4 rounded-lg text-sm mb-6" role="alert">
+            </div>
+
+        <div id="dashboardContent" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            <div class="card lg:col-span-2">
+                <h2 class="text-xl font-semibold text-gray-700 mb-4">1. Distribución por Tipo de Proceso (Basado en Admisión)</h2>
+                <div class="chart-container">
+                    <canvas id="processTypeChart"></canvas>
+                </div>
+            </div>
+
+            <div class="card flex flex-col justify-center items-center">
+                <h2 class="text-xl font-semibold text-gray-700 mb-4 text-center">Total de Registros Encontrados (Entradas)</h2>
+                <div id="totalCountDisplay" class="text-8xl font-bold text-blue-600">0</div>
+                <p class="text-gray-500 mt-2 text-center">Registros en la tabla <span id="tableNameDisplay" class="font-semibold">RADICADOR</span></p>
+            </div>
+            
+            <div class="card chart-container lg:col-span-3">
+                <h2 class="text-xl font-semibold text-gray-700 mb-4">2. Actuaciones por Sustanciador/Elaborador</h2>
+                <canvas id="sustanciadorChart"></canvas>
+            </div>
+            
+        </div>
+
+    </div> <script>
+        Chart.register(ChartDataLabels);
+
+        let sustanciadorChart, processTypeChart;
+
+        function destroyCharts() {
+            if (sustanciadorChart) { sustanciadorChart.destroy(); sustanciadorChart = null; }
+            if (processTypeChart) { processTypeChart.destroy(); processTypeChart = null; }
+        }
+
+        function initializeDashboardState() {
+            const dashboardContent = document.getElementById('dashboardContent');
+            const messageBox = document.getElementById('messageBox');
+            
+            destroyCharts();
+            
+            dashboardContent.classList.add('hidden');
+            document.getElementById('totalCountDisplay').textContent = '0';
+            document.getElementById('tableNameDisplay').textContent = 'RADICADOR';
+            
+            messageBox.textContent = "Selecciona un rango de fechas de Admisión y el tipo de demanda para generar el Dashboard Constitucional.";
+            messageBox.className = 'p-4 rounded-lg text-sm mb-6 bg-blue-100 text-blue-800';
+            messageBox.classList.remove('hidden');
+            document.querySelector('h1').textContent = `Dashboard de Actuaciones Constitucionales`;
+        }
+        
+        /**
+         * FUNCIÓN CRÍTICA: Llama al script PHP específico.
+         */
+        async function fetchDbData(filters) { 
+            const response = await fetch('get_constitucional_data.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(filters) 
+            });
+
+            if (!response.ok) {
+                const contentType = response.headers.get('content-type');
+                if (contentType && contentType.includes('application/json')) {
+                    const errorData = await response.json().catch(() => ({ error: 'Error desconocido del servidor.' }));
+                    throw new Error(`${errorData.error || 'Error del servidor sin detalles.'}`);
+                } else {
+                    const errorText = await response.text();
+                    // Este diagnóstico ayuda a encontrar problemas PHP (errores, Warnings, etc.)
+                    throw new Error(`Fallo de conexión o PHP. Revise 'get_constitucional_data.php'. Detalle: ${errorText.substring(0, 50)}...`);
+                }
+            }
+            
+            const data = await response.json();
+            return data;
+        }
+
+        function processData(rawData) {
+            const { sustanciadorCounts, processTypeCounts, totalGeneral } = rawData;
+
+            // --- 1. Sustanciadores (Para Barras)
+            const sustanciadorLabels = sustanciadorCounts.map(item => `${item.elaborador_nombre} (${item.total_autos})`);
+            const sustanciadorData = sustanciadorCounts.map(item => parseInt(item.total_autos, 10));
+
+            // --- 2. Tipos de Proceso (Para Torta)
+            const processTypeLabels = Object.keys(processTypeCounts);
+            const processTypeData = Object.values(processTypeCounts);
+            // Generador de colores dinámico
+            const processColors = processTypeLabels.map((_, i) => `hsl(${(i * 50) % 360}, 70%, 50%)`);
+
+            return { 
+                sustanciadorLabels, sustanciadorData,
+                processTypeLabels, processTypeData, processColors,
+                totalGeneral
+            };
+        }
+
+        /**
+         * Actualiza los gráficos
+         */
+        function updateCharts(processedData, tipoDemanda) {
+            const { sustanciadorLabels, sustanciadorData, processTypeLabels, processTypeData, processColors, totalGeneral } = processedData;
+            
+            destroyCharts(); 
+            
+            const tablaUsada = (tipoDemanda === 'INCIDENTE') ? 'INCIDENTES' : 'RADICADOR';
+
+            document.querySelector('h1').textContent = `Dashboard de Actuaciones Constitucionales (Total: ${totalGeneral})`;
+            document.getElementById('totalCountDisplay').textContent = totalGeneral;
+            document.getElementById('tableNameDisplay').textContent = tablaUsada;
+
+            // --- 1. Gráfico de Torta (Tipos de Proceso) ---
+            processTypeChart = new Chart(document.getElementById('processTypeChart'), {
+                type: 'pie', 
+                data: {
+                    labels: processTypeLabels,
+                    datasets: [{
+                        label: 'Cantidad de Procesos',
+                        data: processTypeData,
+                        backgroundColor: processColors,
+                        hoverOffset: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { 
+                        legend: { 
+                            position: 'right', 
+                            labels: {
+                                boxWidth: 20
+                            }
+                        },
+                        datalabels: { 
+                            formatter: (value, ctx) => {
+                                let sum = ctx.chart.data.datasets[0].data.reduce((a, b) => a + b, 0);
+                                if (sum === 0) return "0.0%";
+                                let percentage = (value * 100 / sum).toFixed(1) + "%";
+                                return percentage;
+                            },
+                            color: '#fff',
+                            textShadowBlur: 4,
+                            textShadowColor: 'rgba(0,0,0,0.5)',
+                            font: { weight: 'bold' }
+                        }
+                    }
+                }
+            });
+            
+            // --- 2. Gráfico de Barras (Sustanciador/Elaborador) ---
+            sustanciadorChart = new Chart(document.getElementById('sustanciadorChart'), {
+                type: 'bar', 
+                data: {
+                    labels: sustanciadorLabels,
+                    datasets: [{
+                        label: 'Total de Actuaciones Registradas',
+                        data: sustanciadorData,
+                        backgroundColor: 'rgba(59, 130, 246, 0.8)',
+                        borderColor: 'rgba(59, 130, 246, 1)',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    indexAxis: 'y', // Barras horizontales
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: { 
+                        x: { 
+                            beginAtZero: true,
+                            title: { display: true, text: 'Cantidad' }
+                        },
+                        y: {
+                            // Mostrar solo el nombre del sustanciador
+                            ticks: {
+                                callback: function(value, index, ticks) {
+                                    // Separar el nombre del conteo entre paréntesis
+                                    return sustanciadorLabels[index].split('(')[0].trim();
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        datalabels: { 
+                            anchor: 'end',
+                            align: 'right', 
+                            color: '#000',
+                            font: { weight: 'bold' },
+                            formatter: (value) => value > 0 ? value : null
+                        }
+                    }
+                }
+            });
+        }
+
+
+        async function generateDashboard() {
+            const startDate = document.getElementById('startDate').value;
+            const endDate = document.getElementById('endDate').value;
+            const tipoDemanda = document.getElementById('tipoDemanda').value;
+            
+            const messageBox = document.getElementById('messageBox');
+            const dashboardContent = document.getElementById('dashboardContent');
+
+            if (!startDate || !endDate) {
+                messageBox.textContent = "Por favor, selecciona los dos rangos de fecha.";
+                messageBox.className = 'p-4 rounded-lg text-sm mb-6 bg-red-100 text-red-800';
+                dashboardContent.classList.add('hidden');
+                destroyCharts(); 
+                return;
+            }
+
+            const tablaUsada = (tipoDemanda === 'INCIDENTE') ? 'INCIDENTES' : 'RADICADOR';
+            messageBox.textContent = `Obteniendo datos de la tabla ${tablaUsada} (Filtro: ${tipoDemanda})...`;
+            messageBox.className = 'p-4 rounded-lg text-sm mb-6 bg-yellow-100 text-yellow-800';
+            dashboardContent.classList.add('hidden'); 
+
+            try {
+                // Objeto de filtros que se envía al PHP
+                const filters = { startDate, endDate, tipoDemanda };
+                const rawData = await fetchDbData(filters);
+                
+                const processedData = processData(rawData);
+                
+                if (processedData.totalGeneral === 0) {
+                    messageBox.textContent = `No se encontraron registros en el rango de fechas para la selección (${tipoDemanda}).`;
+                    messageBox.className = 'p-4 rounded-lg text-sm mb-6 bg-blue-100 text-blue-800';
+                    destroyCharts();
+                    document.getElementById('totalCountDisplay').textContent = '0';
+                    document.getElementById('tableNameDisplay').textContent = tablaUsada;
+                    return;
+                }
+
+                updateCharts(processedData, tipoDemanda);
+
+                messageBox.classList.add('hidden');
+                dashboardContent.classList.remove('hidden');
+
+            } catch (error) {
+                console.error("Error al generar el Dashboard:", error);
+                messageBox.textContent = `Error crítico: ${error.message}.`;
+                messageBox.className = 'p-4 rounded-lg text-sm mb-6 bg-red-100 text-red-800';
+                dashboardContent.classList.add('hidden');
+                destroyCharts();
+            }
+        }
+        
+        function clearDashboard() {
+            document.getElementById('startDate').value = '';
+            document.getElementById('endDate').value = '';
+            document.getElementById('tipoDemanda').value = 'ALL';
+            initializeDashboardState();
+        }
+
+        window.onload = () => {
+            // Valores por defecto para pruebas
+            document.getElementById('startDate').value = '2025-07-01'; 
+            document.getElementById('endDate').value = '2025-07-30';
+            document.getElementById('tipoDemanda').value = 'TUTELA'; // Por defecto Tutela
+            initializeDashboardState(); 
+        };
+
+    </script>
+</body>
+</html>

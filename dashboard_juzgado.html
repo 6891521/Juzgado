@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Judicial - Juzgado Civil</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.7.1/dist/chart.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .container-main {
+            max-width: 1400px;
+        }
+        .card {
+            background-color: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.06);
+            padding: 1.5rem;
+        }
+        .chart-container {
+            /* CORRECCIÓN: Altura definida para evitar que el gráfico se vea demasiado grande */
+            min-height: 400px; 
+            height: 400px; 
+        }
+        /* Estilos para el NAV */
+        nav {
+            background-color: #1f3a61;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            color: white;
+        }
+        .nav-link {
+            padding: 0.75rem 1.25rem;
+            display: block;
+            font-weight: 600;
+            transition: background-color 0.2s;
+        }
+        /* Estilo para el enlace activo (Dashboard) */
+        .nav-active {
+            background-color: #3b5998;
+            border-radius: 0.375rem;
+        }
+        .nav-link:hover {
+            background-color: #3b5998;
+            border-radius: 0.375rem;
+        }
+    </style>
+</head>
+<body>
+
+    <nav class="p-4">
+        <div class="container-main mx-auto flex justify-between items-center">
+            <a href="index.php" class="text-xl font-bold">Juzgado Civil Montería</a>
+            <div class="flex space-x-2">
+                <button onclick="clearDashboard()" class="nav-link bg-yellow-500 hover:bg-yellow-600 text-gray-900">Limpiar</button>
+                <span class="nav-link nav-active cursor-default text-white">Dashboard</span>
+            </div>
+            <a href="index.php" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2 px-4 rounded-md transition duration-150">
+                Volver a Principal
+            </a>
+        </div>
+    </nav>
+
+    <div class="container-main mx-auto mt-8 p-4">
+
+        <h1 class="text-3xl font-bold text-gray-800 mb-6 border-b-2 border-blue-600 pb-2">
+            Dashboard de Actuaciones Judiciales
+        </h1>
+
+        <div class="card mb-8">
+            <h2 class="text-xl font-semibold text-gray-700 mb-4">Filtro por Rango de Fechas</h2>
+            <div class="flex flex-wrap gap-4 items-end">
+                <div class="flex-1 min-w-[200px]">
+                    <label for="startDate" class="block text-sm font-medium text-gray-700 mb-1">Fecha Inicial:</label>
+                    <input type="date" id="startDate" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <div class="flex-1 min-w-[200px]">
+                    <label for="endDate" class="block text-sm font-medium text-gray-700 mb-1">Fecha Final:</label>
+                    <input type="date" id="endDate" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <button onclick="generateDashboard()" class="bg-green-600 hover:bg-green-700 text-white font-semibold py-2 px-4 rounded-lg shadow-md transition duration-150 h-[42px]">
+                    Generar Dashboard
+                </button>
+            </div>
+        </div>
+
+        <div id="messageBox" class="p-4 rounded-lg text-sm mb-6" role="alert">
+            </div>
+
+        <div id="dashboardContent" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-8">
+            
+            <div class="card chart-container">
+                <h2 class="text-xl font-semibold text-gray-700 mb-4">1. Distribución por Tipo de Proceso (Entradas) - Porcentaje</h2>
+                <canvas id="processTypeChart"></canvas>
+            </div>
+            
+            <div class="card chart-container">
+                <h2 class="text-xl font-semibold text-gray-700 mb-4">2. Actuaciones por Sustanciador/Elaborador</h2>
+                <canvas id="elaboradorChart"></canvas>
+            </div>
+            
+        </div>
+
+    </div> 
+    
+    
+    <script>
+        Chart.register(ChartDataLabels);
+
+        // =================================================================
+        // CONFIGURACIÓN DE DATOS (Mantenemos por si son necesarios)
+        // =================================================================
+
+        // Estos mapeos ya no se usan para la simulación, pero se mantienen por si tu BD 
+        // necesita un mapeo de nombres. En este caso, el PHP trae los nombres REALES.
+        const mapeoProcesos = [
+            'DECLARATIVOS VERBAL PERTENENCIA',
+            'EJECUTIVO SINGULAR',
+            'INSOLVENCIA DE LA PERSONA NATURAL',
+            'DECLARATIVOS ESPECIALES DIVISORIO',
+            'VERBAL RESPONSABILIDAD CIVIL CONTRACTUAL',
+            'OTROS PROCESOS'
+        ];
+        
+        // =================================================================
+        // FUNCIONES CORE DEL DASHBOARD
+        // =================================================================
+
+        let processTypeChart, elaboradorChart;
+
+        function destroyCharts() {
+            if (processTypeChart) { processTypeChart.destroy(); processTypeChart = null; }
+            if (elaboradorChart) { elaboradorChart.destroy(); elaboradorChart = null; }
+        }
+
+        function initializeDashboardState() {
+            const dashboardContent = document.getElementById('dashboardContent');
+            const messageBox = document.getElementById('messageBox');
+            
+            destroyCharts();
+            
+            dashboardContent.classList.add('hidden');
+            
+            messageBox.textContent = "Selecciona un rango de fechas para generar el Dashboard.";
+            messageBox.className = 'p-4 rounded-lg text-sm mb-6 bg-blue-100 text-blue-800';
+            messageBox.classList.remove('hidden');
+            document.querySelector('h1').textContent = `Dashboard de Actuaciones Judiciales`;
+        }
+        
+        /**
+         * 💥 CRÍTICO: Función que llama a tu script PHP real para obtener datos contados.
+         */
+        async function fetchDbData(startDate, endDate) {
+            
+            const response = await fetch('get_autos_data.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ startDate, endDate })
+            });
+
+            if (!response.ok) {
+                // Leer el error del servidor si está disponible
+                const errorText = await response.text();
+                throw new Error(`Error ${response.status}: No se pudo obtener datos. Revise 'get_autos_data.php'. Detalle: ${errorText.substring(0, 100)}...`);
+            }
+            
+            const data = await response.json();
+            
+            // Calcular el total de autos sumando los conteos por elaborador
+            const totalRecords = data.elaboradorCounts ? data.elaboradorCounts.reduce((sum, item) => sum + parseInt(item.total_autos, 10), 0) : 0;
+            
+            return {
+                totalRecords: totalRecords,
+                elaboradorCounts: data.elaboradorCounts || [],
+                processTypeCounts: data.processTypeCounts || {} // Datos del gráfico de torta
+            };
+        }
+
+
+        /**
+         * Actualiza los dos gráficos con datos REALES.
+         */
+        function updateCharts(data) {
+            const { processTypeCounts, elaboradorCounts, totalRecords } = data;
+            
+            destroyCharts(); 
+
+            // Actualización de título para mostrar el total REAL
+            document.querySelector('h1').textContent = `Dashboard de Actuaciones Judiciales (Total de Autos: ${totalRecords})`;
+
+
+            // --- 1. Distribución por Tipo de Proceso (Gráfico de Torta/Pie) ---
+            const processTypeLabels = Object.keys(processTypeCounts);
+            const processTypeData = Object.values(processTypeCounts);
+            // Generar colores de forma dinámica para todos los tipos de proceso que devuelva el PHP
+            const processColors = processTypeLabels.map((_, i) => `hsl(${(i * 30) % 360}, 70%, 50%)`);
+
+            processTypeChart = new Chart(document.getElementById('processTypeChart'), {
+                type: 'pie', 
+                data: {
+                    labels: processTypeLabels,
+                    datasets: [{
+                        label: 'Cantidad de Procesos',
+                        data: processTypeData,
+                        backgroundColor: processColors,
+                        hoverOffset: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { 
+                        legend: { position: 'bottom' },
+                        datalabels: { 
+                            formatter: (value, ctx) => {
+                                let sum = ctx.chart.data.datasets[0].data.reduce((a, b) => a + b, 0);
+                                if (sum === 0) return "0.0%";
+                                let percentage = (value * 100 / sum).toFixed(1) + "%";
+                                return percentage;
+                            },
+                            color: '#fff',
+                            textShadowBlur: 4,
+                            textShadowColor: 'rgba(0,0,0,0.5)',
+                            font: {
+                                weight: 'bold'
+                            }
+                        }
+                    }
+                }
+            });
+            
+            // --- 2. Actuaciones por Sustanciador/Elaborador (Gráfico de Barras) ---
+            const elaboradorLabels = elaboradorCounts.map(item => item.elaborador_nombre);
+            const elaboradorData = elaboradorCounts.map(item => item.total_autos);
+            
+            // Crear etiquetas con el conteo incluido
+            const formattedElaboradorLabels = elaboradorLabels.map((label, index) => 
+                 `${label} (${elaboradorData[index]})`
+            );
+
+            elaboradorChart = new Chart(document.getElementById('elaboradorChart'), {
+                type: 'bar', 
+                data: {
+                    labels: formattedElaboradorLabels,
+                    datasets: [{
+                        label: `Total de Actuaciones Registradas: ${totalRecords}`,
+                        data: elaboradorData,
+                        backgroundColor: 'rgba(20, 184, 166, 0.7)',
+                        borderColor: 'rgba(20, 184, 166, 1)',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    indexAxis: 'y', 
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: { x: { beginAtZero: true } },
+                    plugins: {
+                        datalabels: { 
+                            anchor: 'end',
+                            align: 'end',
+                            offset: 4,
+                            color: '#000',
+                            formatter: (value) => value
+                        }
+                    }
+                }
+            });
+        }
+
+        async function generateDashboard() {
+            const startDate = document.getElementById('startDate').value;
+            const endDate = document.getElementById('endDate').value;
+            const messageBox = document.getElementById('messageBox');
+            const dashboardContent = document.getElementById('dashboardContent');
+
+            if (!startDate || !endDate) {
+                messageBox.textContent = "Por favor, selecciona tanto la Fecha Inicial como la Fecha Final.";
+                messageBox.className = 'p-4 rounded-lg text-sm mb-6 bg-red-100 text-red-800';
+                dashboardContent.classList.add('hidden');
+                destroyCharts(); 
+                return;
+            }
+
+            messageBox.textContent = "Obteniendo datos REALES de MySQL...";
+            messageBox.className = 'p-4 rounded-lg text-sm mb-6 bg-yellow-100 text-yellow-800';
+            dashboardContent.classList.add('hidden'); 
+
+            try {
+                // LLAMADA AL SERVIDOR PHP
+                const processedData = await fetchDbData(startDate, endDate);
+                
+                if (processedData.totalRecords === 0) {
+                    messageBox.textContent = "No se encontraron registros de Autos en el rango de fechas seleccionado.";
+                    messageBox.className = 'p-4 rounded-lg text-sm mb-6 bg-blue-100 text-blue-800';
+                    destroyCharts();
+                    return;
+                }
+
+                updateCharts(processedData);
+
+                messageBox.classList.add('hidden');
+                dashboardContent.classList.remove('hidden');
+
+                if (processTypeChart) processTypeChart.resize();
+                if (elaboradorChart) elaboradorChart.resize();
+
+            } catch (error) {
+                console.error("Error al generar el Dashboard:", error);
+                messageBox.textContent = `Error crítico: ${error.message}. Asegúrate de que el archivo 'get_autos_data.php' esté en línea y con credenciales de BD correctas.`;
+                messageBox.className = 'p-4 rounded-lg text-sm mb-6 bg-red-100 text-red-800';
+                dashboardContent.classList.add('hidden');
+                destroyCharts();
+            }
+        }
+        
+        function clearDashboard() {
+            document.getElementById('startDate').value = '';
+            document.getElementById('endDate').value = '';
+            initializeDashboardState();
+        }
+
+        window.onload = () => {
+            // Ejemplo de fechas del 01/07/2025 al 30/07/2025 para probar tus 132 autos
+            document.getElementById('startDate').value = '2025-07-01';
+            document.getElementById('endDate').value = '2025-07-30';
+
+            initializeDashboardState(); 
+        };
+
+    </script>
+    </body>
+</html>

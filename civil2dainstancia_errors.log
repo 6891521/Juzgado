@@ -1,0 +1,6 @@
+[18-Jan-2026 03:30:27 UTC] PHP (civil2dainstancia.php): Recibida acción 'guardar'.
+[18-Jan-2026 03:30:27 UTC] PHP Fatal error:  Uncaught mysqli_sql_exception: Unknown column 'entrada' in 'field list' in C:\wamp64\www\juzgado\civil2dainstancia.php:74
+Stack trace:
+#0 C:\wamp64\www\juzgado\civil2dainstancia.php(74): mysqli->prepare('INSERT INTO civ...')
+#1 {main}
+  thrown in C:\wamp64\www\juzgado\civil2dainstancia.php on line 74
